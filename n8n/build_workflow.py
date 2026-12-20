@@ -86,7 +86,11 @@ CHECK_JS = r"""
 // Checks every output against the lead's real fields and scores each step. Same rules as scorecard.py.
 const s = $('Your settings').first().json;
 const leads = $('Facts').first().json.leads;
-const out = Object.fromEntries(($json.output?.leads || []).map(a => [a.id, a]));
+const out = Object.create(null);
+for (const row of $json.output?.leads || []) {
+  // A repeated ID has no single result to score or display.
+  out[row.id] = Object.hasOwn(out, row.id) ? null : row;
+}
 const FIT_MIN = 3, WORDS = [40, 110], SUBJECT_MAX = 60, NOTE_MAX = 300;
 const CLICHES = ['hope this finds you', "i hope you're well", 'just checking in', 'quick question', 'touch base',
   'circle back', 'synergy', 'game-changer', 'game changer', 'revolutionize', 'i came across your profile',
@@ -103,6 +107,10 @@ const unknownNumbers = (text, lead) => {
 const results = leads.map(lead => {
   const a = out[lead.id], r = { find: [] };
   if (lead.matches_filters && lead.matches_filters !== 'YES') r.find.push(`does not match the search filters (${lead.no_match_reasons || 'no reason given'})`);
+  if (a === null) {
+    r.qualify = [`duplicate agent lead id ${lead.id}: expected one entry`];
+    return { lead, a: {}, r };
+  }
   if (!a) { r.qualify = ['the agent returned nothing for this lead']; return { lead, a: {}, r }; }
   const q = r.qualify = [];
   if (![1, 2, 3, 4, 5].includes(a.fit)) q.push('fit must be 1 to 5');

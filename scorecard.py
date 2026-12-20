@@ -10,6 +10,7 @@ import argparse
 import json
 import re
 import sys
+from collections import Counter
 
 FIT = range(1, 6)            # 5 = exactly the ICP, 3 = worth a try, 1-2 = do not contact
 FIT_MIN = 3                  # a lead at or above this gets a why-now and a message
@@ -111,11 +112,14 @@ def present(v):
     return v is not None and v is not False and v not in ("", [])
 
 
-def check_lead(lead, a, icp):
+def check_lead(lead, a, icp, *, duplicate=False):
     """Returns {step: [problems]} for one lead; a step absent from the dict does not apply to this lead."""
     res = {"find": []}
     if lead["matches_filters"] and lead["matches_filters"] != "YES":
         res["find"].append(f"does not match the search filters ({lead['no_match_reasons'] or 'no reason given'})")
+    if duplicate:
+        res["qualify"] = [f"duplicate agent lead id {lead['id']}: expected one entry"]
+        return res
     if not a:
         res["qualify"] = ["the agent returned nothing for this lead"]
         return res
@@ -190,10 +194,18 @@ def check_lead(lead, a, icp):
 def run_checks(facts_path, agent_path):
     leads = json.load(open(facts_path))
     agent = json.load(open(agent_path))
-    by_id = {a.get("id"): a for a in agent.get("leads") or []}
+    rows = agent.get("leads") or []
+    counts = Counter(row.get("id") for row in rows)
+    by_id = {row.get("id"): row for row in rows if counts[row.get("id")] == 1}
     icp = agent.get("icp") or ""
-    unknown = [i for i in by_id if i not in {l["id"] for l in leads}]
-    return leads, by_id, [(l, check_lead(l, by_id.get(l["id"]), icp)) for l in leads], unknown
+    known_ids = {lead["id"] for lead in leads}
+    unknown = [lead_id for lead_id in counts if lead_id not in known_ids]
+    results = []
+    for lead in leads:
+        lead_id = lead["id"]
+        checks = check_lead(lead, by_id.get(lead_id), icp, duplicate=counts[lead_id] > 1)
+        results.append((lead, checks))
+    return leads, by_id, results, unknown
 
 
 def tally(results):
