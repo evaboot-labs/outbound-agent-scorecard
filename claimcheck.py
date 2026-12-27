@@ -76,6 +76,12 @@ MAYBE = re.compile(r"\b(?:(?:if|whether|unless|when|whenever|once|before|until|n
                    r"(?:\s+(?:you|we|they|your\s+(?:team|company)|the\s+team)(?:['\u2019]re)?)?"
                    r"|are\s+you|is\s+your\s+team|do\s+you|helps?\s+(?:you|your\s+team|teams))"
                    r"(?:\s+(?:are|is|do|have|ever|also|already|currently|still|next|starts?|begins?|plan|decide|to))*\s+$", re.I)
+# The sender's own story: "we raised reply rates", "we cut bounce rates by 20%". Nothing after "you" is.
+OWN_EVENT = re.compile(r"\bwe(?:['\u2019]ve)?(?:\s+(?:have|just|recently|also))*\s+$", re.I)
+OWN_RESULT = re.compile(r"\bwe(?:['\u2019]ve)?(?:\s+(?:have|just|recently|also))*\s+(?:cut|reduced?|raised?|lift(?:ed)?|increased?|"
+                        r"improved?|doubled?|helped)\b(?:(?!\byou)[^.,;:!?])*$", re.I)
+# "Five reps at a similar company" are not the lead's reps.
+ELSEWHERE = re.compile(r"(?:[\s-]+\w+){1,3}?\s+(?:at|from|in)\s+(?:an?\s+)?(?:similar|other|another|different)\b", re.I)
 NAMED_LAUNCH = re.compile(r"\s+(?:in\s+|the\s+|your\s+)?(?:new\s+)?[A-Z][a-z]+\b")
 FUNCTIONS = {"sales": ("sales", "sdr", "bdr", "business development", "revenue", "outbound", "commercial"),
              "marketing": ("marketing", "demand gen", "brand"),
@@ -198,6 +204,9 @@ def check_numbers(text, lead, icp_numbers):
         if written and (n == 1 or fam not in ("growth", "sales_team", "employees") or (fam == "employees" and n < 10)
                         or (fam == "growth" and not GROWTH_NEAR.search(scan[max(0, m.start() - 40):m.end() + 40]))):
             continue  # "one idea", "two people asked", "bounces fell twenty percent": not a figure about the lead
+        if (fam == "growth" and OWN_RESULT.search(scan[:m.start()])) or (
+                fam in ("sales_team", "employees") and ELSEWHERE.match(scan[m.end():])):
+            continue
         if fam is None:
             if n not in known and n not in prose_nums and n not in icp_numbers:
                 out.append(("unsupported", "invented_number", f"{shown} is not in the lead's data"))
@@ -263,6 +272,8 @@ def check_claims(text, lead, others):
         if word in prose or (word == "hiring" and g and max(g) > 0):
             continue
         if re.search(r"raise$|^fundrais", word) and FUNDED.search(prose):
+            continue
+        if OWN_EVENT.search(text[:e.start()]):
             continue
         if MAYBE_EVENT.fullmatch(word) and MAYBE.search(text[:e.start()]) and not (
                 word == "launch" and NAMED_LAUNCH.match(text[e.end():])):

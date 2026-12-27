@@ -111,5 +111,19 @@ class NotYet(Cases):
         self.check(["unsupported_event"], ["if you are hiring SDRs, lists help. congrats on the raise."])
 
 
+class SomeoneElse(Cases):
+    def test_the_sender_and_other_companies_are_not_the_lead(self):
+        self.check([], ["We cut bounce rates by 20%.", "We've raised reply rates for two teams.", "We just launched a new export.",
+                        "We helped one team lift replies by 30%.", "Five reps at a similar company saved a day each.",
+                        "12 SDRs from another software company use it."])
+
+    def test_a_claim_about_the_lead_is_still_checked(self):
+        self.check(["invented_number"], ["We cut lists for teams like yours, and your 30 reps need them.", "Your five reps at Acme need lists."])
+        self.check(["invented_number", "wrong_growth_direction"], ["We raised this because you grew 30%."])
+        self.check(["wrong_growth_direction"], ["We saw Acme grew 12% this year."])
+        self.check(["unsupported_event"], ["We saw you raised a round.", "We noticed Acme launched a new product.",
+                                           "We loved that you just raised a Series B."])
+
+
 if __name__ == "__main__":
     unittest.main()
